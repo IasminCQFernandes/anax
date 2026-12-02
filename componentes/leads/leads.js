@@ -189,6 +189,12 @@ const OPS = {
   enum: [['em', 'é um de'], ['nao_em', 'não é']] };
 const ORDENS = [['perfil', 'Melhor perfil'], ['receita', 'Maior receita potencial'], ['maior', 'Maior processo'], ['prox', 'Pagamento mais próximo'], ['propostas', 'Com propostas primeiro'], ['nome', 'Nome A–Z'], ['atual', 'Atualizados por último']];
 const RAIZ_LCM = '19758842';
+const CONTATO_F = [['todos', 'Todos os contatos'], ['sem_nenhum', 'Sem nenhum contato'], ['sem_nome', 'Sem nome de contato'], ['sem_tel', 'Sem telefone'], ['com', 'Com contato']];
+function situacaoContato(f) {  // usa o que foi editado no painel; se não houver, o que veio do UAU
+  const nome = ef(f.base, 'contato', 'fornecedor_contato'), tel = ef(f.base, 'telefone', 'fornecedor_telefone'), mail = ef(f.base, 'email', 'fornecedor_email');
+  return { nome: !!String(nome || '').trim(), tel: digits(tel).length >= 8, mail: /@/.test(String(mail || '')) };
+}
+const passaContato = (c, k) => k === 'todos' ? true : k === 'sem_nenhum' ? !c.nome && !c.tel && !c.mail : k === 'sem_nome' ? !c.nome : k === 'sem_tel' ? !c.tel : (c.nome || c.tel);
 const PERFIS_F = [['todos', 'Todos os perfis'], ['ideal', 'Só perfil ideal'], ['bom', 'Ideal e bom potencial'], ['baixa', 'Baixa prioridade'], ['fora', 'Fora do perfil']];
 const EDITAVEIS = [['contato', 'Contato', 'fornecedor_contato'], ['telefone', 'Telefone', 'fornecedor_telefone'], ['email', 'E-mail', 'fornecedor_email'], ['cidade', 'Cidade', 'fornecedor_cidade'], ['uf', 'UF', 'fornecedor_uf'], ['responsavel', 'Responsável na ANAX', null]];
 
@@ -196,9 +202,9 @@ const EDITAVEIS = [['contato', 'Contato', 'fornecedor_contato'], ['telefone', 'T
 const LS = 'anax-leads-ui-v5';
 const S = { params: { ...DEF }, rows: [], versao: null, crm: {}, propostas: {}, notas: {}, docs: {}, meta: {}, alt: 860, usuario: '', dlVisto: null,
   pend: {}, pendP: {}, modal: null, form: null,
-  ui: { aba: 'leads', q: '', etapa: 'todas', ordem: 'perfil', perfilF: 'todos', perfil: { ...PERFIL_DEF }, pfFx: 'ideal', pfOrd: 'nota', pfLim: 60, ocultarInternos: true, facets: {}, rules: [], filtros: false, fq: {}, rd: null, lim: 80, sel: null, tab: 'resumo', nota: '', opsSt: 'negociando' } };
-try { const x = JSON.parse(localStorage.getItem(LS) || 'null'); if (x) Object.assign(S.ui, { q: x.q || '', etapa: x.etapa || 'todas', ordem: ORDENS.some(o => o[0] === x.ordem) ? x.ordem : 'perfil', ocultarInternos: x.ocultarInternos !== false, facets: x.facets || {}, rules: x.rules || [], opsSt: x.opsSt || 'negociando', esq: Number(x.esq) || null, perfilF: x.perfilF || 'todos', perfil: Object.assign({}, PERFIL_DEF, x.perfil || {}), pfFx: x.pfFx || 'ideal', pfOrd: x.pfOrd || 'nota' }); } catch (e) {}
-function salvarUI() { try { const u = S.ui; localStorage.setItem(LS, JSON.stringify({ q: u.q, etapa: u.etapa, ordem: u.ordem, ocultarInternos: u.ocultarInternos, facets: u.facets, rules: u.rules, opsSt: u.opsSt, esq: u.esq, perfilF: u.perfilF, perfil: u.perfil, pfFx: u.pfFx, pfOrd: u.pfOrd })); } catch (e) {} }
+  ui: { aba: 'leads', q: '', etapa: 'todas', ordem: 'perfil', perfilF: 'todos', contatoF: 'todos', perfil: { ...PERFIL_DEF }, pfFx: 'ideal', pfOrd: 'nota', pfLim: 60, ocultarInternos: true, facets: {}, rules: [], filtros: false, fq: {}, rd: null, lim: 80, sel: null, tab: 'resumo', nota: '', opsSt: 'negociando' } };
+try { const x = JSON.parse(localStorage.getItem(LS) || 'null'); if (x) Object.assign(S.ui, { q: x.q || '', etapa: x.etapa || 'todas', ordem: ORDENS.some(o => o[0] === x.ordem) ? x.ordem : 'perfil', ocultarInternos: x.ocultarInternos !== false, facets: x.facets || {}, rules: x.rules || [], opsSt: x.opsSt || 'negociando', esq: Number(x.esq) || null, perfilF: x.perfilF || 'todos', contatoF: CONTATO_F.some(c => c[0] === x.contatoF) ? x.contatoF : 'todos', perfil: Object.assign({}, PERFIL_DEF, x.perfil || {}), pfFx: x.pfFx || 'ideal', pfOrd: x.pfOrd || 'nota' }); } catch (e) {}
+function salvarUI() { try { const u = S.ui; localStorage.setItem(LS, JSON.stringify({ q: u.q, etapa: u.etapa, ordem: u.ordem, ocultarInternos: u.ocultarInternos, facets: u.facets, rules: u.rules, opsSt: u.opsSt, esq: u.esq, perfilF: u.perfilF, contatoF: u.contatoF, perfil: u.perfil, pfFx: u.pfFx, pfOrd: u.pfOrd })); } catch (e) {} }
 
 /* ---------- dados ---------- */
 function prepara(pk) {
@@ -279,12 +285,15 @@ function descreve(r) { const f = CF[r.key]; if (!f) return esc(r.key); const op 
 
 /* leads visíveis: parcelas filtradas, agrupadas por fornecedor e processo */
 function leadsVisiveis() {
-  const u = S.ui, cont = { todas: 0 }; ET_ORD.forEach(e => { cont[e] = 0; });
+  const u = S.ui, cont = { todas: 0 }, contC = {}; ET_ORD.forEach(e => { cont[e] = 0; }); CONTATO_F.forEach(c => { contC[c[0]] = 0; });
   const out = [];
   porFornecedor().forEach(f => {
     const ps = f.todas.filter(l => passaParcela(l)); if (!ps.length) return;
     const fx = f.perfil.faixa, pf = u.perfilF;
     if (pf !== 'todos' && !(pf === 'bom' ? fx === 'ideal' || fx === 'bom' : fx === pf)) return;
+    const sc = situacaoContato(f); f._contato = sc;
+    if (u.etapa === 'todas' || f.etapa === u.etapa) CONTATO_F.forEach(([k]) => { if (passaContato(sc, k)) contC[k]++; });
+    if (!passaContato(sc, u.contatoF)) return;
     cont.todas++; cont[f.etapa] = (cont[f.etapa] || 0) + 1;
     if (u.etapa !== 'todas' && f.etapa !== u.etapa) return;
     const pr = processos(ps);
@@ -292,7 +301,27 @@ function leadsVisiveis() {
   });
   const ord = { perfil: (a, b) => b.f.perfil.nota - a.f.perfil.nota || b.f.perfil.receita - a.f.perfil.receita, receita: (a, b) => b.f.perfil.receita - a.f.perfil.receita, maior: (a, b) => b.maior - a.maior, prox: (a, b) => (a.prox || '9999').localeCompare(b.prox || '9999'), propostas: (a, b) => b.f.nProp - a.f.nProp || b.maior - a.maior, nome: (a, b) => a.f.nome.localeCompare(b.f.nome, 'pt-BR'), atual: (a, b) => (b.f.atual || '').localeCompare(a.f.atual || '') || b.maior - a.maior }[u.ordem] || (() => 0);
   out.sort(ord);
-  return { out, cont };
+  return { out, cont, contC };
+}
+
+/* lista atual em planilha (CSV que o Excel abre direto), para pedir os contatos à equipe */
+function exportarLista() {
+  const { out } = leadsVisiveis();
+  if (!out.length) return toast('Nenhum fornecedor nesta lista.', 'bad');
+  const cel = v => { const t = String(v == null ? '' : v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const num = v => (Number(v) || 0).toFixed(2).replace('.', ',');
+  const cab = ['Fornecedor', 'CNPJ/CPF', 'Cidade', 'UF', 'Contato', 'Telefone', 'E-mail', 'Falta', 'Processos', 'Maior processo (R$)', 'Próximo pagamento', 'Aprovado no prazo (R$)', 'Nota do perfil', 'Etapa'];
+  const linhas = out.map(({ f, nProc, maior, prox }) => {
+    const b = f.base, c = f._contato || situacaoContato(f);
+    const falta = [!c.nome && 'nome do contato', !c.tel && 'telefone', !c.mail && 'e-mail'].filter(Boolean).join(', ');
+    return [f.nome, f.doc, ef(b, 'cidade', 'fornecedor_cidade'), ef(b, 'uf', 'fornecedor_uf'), ef(b, 'contato', 'fornecedor_contato'), ef(b, 'telefone', 'fornecedor_telefone'),
+      ef(b, 'email', 'fornecedor_email'), falta || '—', nProc, num(maior), prox ? fData(prox) : '', num(f.perfil.valor), f.perfil.faixa === 'fora' ? 'fora' : f.perfil.nota, ET_L[f.etapa] || f.etapa].map(cel).join(';');
+  });
+  const nome = { sem_nenhum: 'sem-contato', sem_nome: 'sem-nome-de-contato', sem_tel: 'sem-telefone', com: 'com-contato' }[S.ui.contatoF] || 'lista';
+  const blob = new Blob(['﻿' + [cab.join(';'), ...linhas].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = `leads-${nome}-${todayISO()}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast(`Planilha com ${plural(out.length, 'fornecedor', 'fornecedores')} baixada.`, 'ok');
 }
 
 /* ---------- ações que vão para o Python ---------- */
@@ -387,13 +416,14 @@ function chipsAtivos() {
   if (u.q.trim()) c.push(`<span class="chip"><span><em>Busca</em> “${esc(u.q.trim())}”</span><button type="button" data-act="rm" data-k="q" aria-label="Remover busca">×</button></span>`);
   Object.entries(u.facets).forEach(([k, vs]) => { if (vs && vs.length && CF[k]) c.push(`<span class="chip"><span><em>${esc(CF[k].label)}:</em> ${esc(vs.slice(0, 2).join(', '))}${vs.length > 2 ? ' +' + (vs.length - 2) : ''}</span><button type="button" data-act="rm" data-k="f:${k}" aria-label="Remover filtro">×</button></span>`); });
   u.rules.forEach(r => c.push(`<span class="chip"><span>${descreve(r)}</span><button type="button" data-act="rm" data-k="r:${esc(r.id)}" aria-label="Remover condição">×</button></span>`));
+  if (u.contatoF !== 'todos') c.unshift(`<span class="chip"><span><em>Contato:</em> ${esc(CONTATO_F.find(x => x[0] === u.contatoF)[1])}</span><button type="button" data-act="rm" data-k="contato" aria-label="Remover filtro de contato">×</button></span>`);
   if (u.perfilF !== 'todos') c.unshift(`<span class="chip"><span><em>Perfil:</em> ${esc(PERFIS_F.find(x => x[0] === u.perfilF)[1])}</span><button type="button" data-act="rm" data-k="perfil" aria-label="Remover filtro de perfil">×</button></span>`);
-  return c.length ? `<div class="chips">${c.join('')}<button class="link" type="button" data-act="limpar">Limpar tudo</button></div>` : '';
+  return c.length ? `<div class="chips">${c.join('')}<button class="link" type="button" data-act="limpar">Limpar tudo</button><span class="spacer"></span><button class="btn ghost xs" type="button" data-act="exportar" title="Planilha com os fornecedores desta lista, para pedir os contatos à equipe">Baixar esta lista</button></div>` : '';
 }
 
 /* ---------- tela de leads ---------- */
 function telaLeads() {
-  const u = S.ui, { out, cont } = leadsVisiveis();
+  const u = S.ui, { out, cont, contC } = leadsVisiveis();
   let nProc = 0, nProp = 0, desProp = 0; out.forEach(x => { nProc += x.nProc; x.ps.forEach(l => { if (l._prop && l._prop.status === 'negociando') { nProp++; desProp += l._des; } }); });
   const nf = Object.values(u.facets).filter(v => v && v.length).length + u.rules.length;
   if (u.sel && !out.some(x => x.f.cnpj === u.sel)) { u.sel = out.length ? out[0].f.cnpj : null; S.form = null; }
@@ -402,7 +432,7 @@ function telaLeads() {
     return `<div class="lrow${u.sel === f.cnpj ? ' on' : ''}" data-act="sel" data-c="${f.cnpj}" tabindex="0" role="button" aria-pressed="${u.sel === f.cnpj}">
     <div class="lr-t"><b>${esc(f.nome)}</b>${notaPill(f.perfil)}</div>
     <div class="lr-s">${esc(f.doc)}${lc ? ' · ' + esc(lc) : ''} · ${plural(x.nProc, 'processo', 'processos')}</div>
-    <div class="lr-m">${RO() ? '' : etTag(f.etapa)}${f.nProp ? tag(fN(f.nProp) + ' em proposta', 'gold') : ''}<span class="lr-i"><b>${pct(f.tabela)} a.m.</b> · ${[x.prox ? 'próx. pagamento ' + fCurta(x.prox) : '', 'maior ' + brl(x.maior), nd ? plural(nd, 'doc', 'docs') : '', nn ? plural(nn, 'nota', 'notas') : ''].filter(Boolean).join(' · ')}</span></div></div>`; }).join('')
+    <div class="lr-m">${RO() ? '' : etTag(f.etapa)}${f._contato && !f._contato.nome && !f._contato.tel && !f._contato.mail ? tag('Sem contato', 'bad') : ''}${f.nProp ? tag(fN(f.nProp) + ' em proposta', 'gold') : ''}<span class="lr-i"><b>${pct(f.tabela)} a.m.</b> · ${[x.prox ? 'próx. pagamento ' + fCurta(x.prox) : '', 'maior ' + brl(x.maior), nd ? plural(nd, 'doc', 'docs') : '', nn ? plural(nn, 'nota', 'notas') : ''].filter(Boolean).join(' · ')}</span></div></div>`; }).join('')
     + (out.length > u.lim ? `<div class="mais"><button class="btn ghost sm" type="button" data-act="mais">Mostrar mais ${Math.min(80, out.length - u.lim)} de ${fN(out.length - u.lim)}</button></div>` : '')
     : `<div class="vazio"><strong>Nenhum lead com esses filtros</strong><button class="link" type="button" data-act="limpar">Limpar filtros</button></div>`;
   return `<div class="leads">
@@ -410,6 +440,7 @@ function telaLeads() {
   : `<div class="kpi hi"><div class="k">Parcelas em proposta</div><div class="v">${fN(nProp)}</div></div><div class="kpi"><div class="k">Deságio das propostas</div><div class="v">${fK(desProp)}</div></div></div>`}
   <div class="tool"><input class="inp" type="search" id="f_q" data-bind="ui.q" data-live="1" placeholder="Buscar fornecedor, CNPJ, nº do processo, NF ou obra" value="${esc(u.q)}" aria-label="Buscar">
   <button class="fbtn${u.filtros || nf ? ' on' : ''}" type="button" data-act="filtros" aria-expanded="${u.filtros}">Filtros${nf ? ' · ' + nf : ''}</button>
+  <select class="inp" id="f_contatoF" data-bind="ui.contatoF" aria-label="Contato">${CONTATO_F.map(([k, t]) => `<option value="${k}"${u.contatoF === k ? ' selected' : ''}>${t} (${fN(contC[k] || 0)})</option>`).join('')}</select>
   <select class="inp" id="f_perfilF" data-bind="ui.perfilF" aria-label="Perfil">${PERFIS_F.map(([k, t]) => `<option value="${k}"${u.perfilF === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
   <select class="inp" id="f_ordem" data-bind="ui.ordem" aria-label="Ordenar">${ORDENS.map(([k, t]) => `<option value="${k}"${u.ordem === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
   <div class="seg seg-etapa" role="group" aria-label="Etapa">${[['todas', 'Todas'], ...ETAPAS, ['perdido', 'Perdido']].map(([k, t]) => `<button type="button" data-act="etapaF" data-v="${k}" aria-pressed="${u.etapa === k}">${t}<span>${fN(cont[k] || 0)}</span></button>`).join('')}</div>
@@ -613,6 +644,14 @@ function blocoSQL() {
   <div class="row" style="margin-top:var(--s2)"><button class="btn ghost sm" type="button" data-act="testarSql"${S.testando ? ' disabled' : ''}>${S.testando ? 'Testando…' : 'Testar conexão'}</button></div></div>`;
 }
 
+function blocoGravacao() {
+  const f = (S.meta || {}).firebase || {};
+  const st = f.gravando ? ['Gravando', 'ok'] : ['Só consulta', 'bad'];
+  return `<div class="box sqlbox"><div class="box-h"><p class="eyebrow">Gravação</p>${tag(st[0], st[1])}</div>
+  <p class="hint">${esc(f.onde || '')}</p>${f.erro ? `<p class="hint err-t">${esc(f.erro)}</p>` : ''}
+  <p class="hint">Versão do painel: ${esc(f.versao || 'anterior a 19/11')}</p></div>`;
+}
+
 /* ---------- janelas do topo: base de dados, taxas e nome ---------- */
 const LS_NOME = 'anax-leads-nome';
 let nomeLocal = ''; try { nomeLocal = localStorage.getItem(LS_NOME) || ''; } catch (e) {}
@@ -650,7 +689,7 @@ function janelaHTML() {
   if (J.tipo === 'base') {
     tit = 'Base de dados';
     sub = S.rows.length ? `Agora: ${esc(m.fonte || '')}${m.carregado ? ' · carregada em ' + fTS(m.carregado) : ''} · ${fN(S.rows.length)} parcelas` : 'Nenhuma base carregada ainda.';
-    corpo = baseOpcoes() + blocoSQL() + `<p class="hint">${esc(m.armazenamento || '')}. ${RO() ? 'Por enquanto o painel só consulta o UAU.' : 'Etapas, propostas, notas e documentos ficam guardados e voltam quando a base é recarregada.'}</p>`;
+    corpo = baseOpcoes() + blocoSQL() + blocoGravacao() + `<p class="hint">${esc(m.armazenamento || '')}. ${RO() ? 'Por enquanto o painel só consulta o UAU.' : 'Etapas, propostas, notas e documentos ficam guardados e voltam quando a base é recarregada.'}</p>`;
     rod = `<span class="hint"></span><button class="btn ghost" type="button" data-act="janelaX">Fechar</button>`;
   } else if (J.tipo === 'taxas') {
     const [p] = taxasDoForm();
@@ -795,8 +834,9 @@ const ACT = {
   rdX: () => { S.ui.rd = null; render(); },
   rdVal: a => { const d = S.ui.rd, s = new Set(d.vals); s.has(a.dataset.v) ? s.delete(a.dataset.v) : s.add(a.dataset.v); d.vals = [...s]; render(); },
   rdOk: () => { const d = S.ui.rd, t = CF[d.key].type; const ok = t === 'enum' ? d.vals.length : d.op === 'entre' ? String(d.v1).trim() && String(d.v2).trim() : String(d.v1).trim(); if (!ok) return toast('Preencha a condição.', 'bad'); S.ui.rules.push({ id: d.id, key: d.key, op: d.op, v1: d.v1, v2: d.v2, vals: d.vals.slice() }); S.ui.rd = null; render(); },
-  rm: a => { const k = a.dataset.k, u = S.ui; if (k === 'perfil') u.perfilF = 'todos'; else if (k === 'q') u.q = ''; else if (k.startsWith('f:')) u.facets[k.slice(2)] = []; else u.rules = u.rules.filter(r => r.id !== k.slice(2)); render(); },
-  limpar: () => { Object.assign(S.ui, { q: '', facets: {}, rules: [], etapa: 'todas', perfilF: 'todos', lim: 80, rd: null }); render(); },
+  rm: a => { const k = a.dataset.k, u = S.ui; if (k === 'contato') u.contatoF = 'todos'; else if (k === 'perfil') u.perfilF = 'todos'; else if (k === 'q') u.q = ''; else if (k.startsWith('f:')) u.facets[k.slice(2)] = []; else u.rules = u.rules.filter(r => r.id !== k.slice(2)); render(); },
+  limpar: () => { Object.assign(S.ui, { q: '', facets: {}, rules: [], etapa: 'todas', perfilF: 'todos', contatoF: 'todos', lim: 80, rd: null }); render(); },
+  exportar: () => exportarLista(),
   mais: () => { S.ui.lim += 80; render(); },
   opsSt: a => { S.ui.opsSt = a.dataset.v; render(); },
   resumo: () => { evento('resumo', {}); },
@@ -836,7 +876,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset && t.dataset.file === 'docs') { const fl = Array.from(t.files || []); t.value = ''; enviarDocs(fl); return; }
   if (t.dataset && t.dataset.file === 'planilha') { const f = (t.files || [])[0]; t.value = ''; enviarPlanilha(f); return; }
-  if (t.dataset && t.dataset.bind && t.tagName === 'SELECT') { setPath(S, t.dataset.bind, t.value); if (t.dataset.bind === 'ui.perfilF') { S.ui.lim = 80; } render(); }
+  if (t.dataset && t.dataset.bind && t.tagName === 'SELECT') { setPath(S, t.dataset.bind, t.value); if (t.dataset.bind === 'ui.perfilF' || t.dataset.bind === 'ui.contatoF') { S.ui.lim = 80; } render(); }
   if (t.dataset && t.dataset.bind && t.dataset.bind.startsWith('ui.perfil.')) { const n = Number(t.value); if (!(n >= 0)) return toast('Use um número.', 'bad'); setPath(S, t.dataset.bind, n); invalida(); render(); }
 });
 document.addEventListener('dragover', e => { const d = e.target.closest && e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
